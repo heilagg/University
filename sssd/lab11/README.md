@@ -92,3 +92,44 @@ Docker daemon (`/etc/docker/daemon.json`)
 - the Docker API is never exposed over TCP; only admins are in the
   `docker` group (membership there is effectively root)
 - host checked with docker-bench-security (CIS Docker Benchmark)
+
+
+
+## 6. Build and run
+
+```bash
+mkdir -p secrets && chmod 700 secrets
+openssl rand -hex 32 > secrets/app_api_key
+openssl rand -hex 32 > secrets/db_password
+openssl rand -hex 32 > secrets/db_admin_password
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -days 30 -keyout secrets/tls.key -out secrets/tls.crt \
+  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+chmod 644 secrets/*
+docker compose up -d --build
+```
+
+## 7. Verification
+
+| Check | Result |
+|-------|--------|
+| HTTPS with real certificate check (`curl --cacert`) | 200 |
+| `/secure` without key / with key | 403 / 200 |
+| `/health` from outside | 404 (internal only) |
+| `/health` from inside the app (app -> db as `lab11_app`) | `db: up` |
+| 30 fast requests | first 11 pass, then 429 (rate limit) |
+| POST request | 403 (only GET allowed) |
+| nginx -> db | `bad address 'db'` (different networks) |
+| app -> Internet | name resolution failure (internal network) |
+| write to `/app` in the app container | `Read-only file system` |
+| app user / setuid files in the image | uid 10001 / none |
+
+## 8. Security measures mapped to Lecture 11
+
+| Measure in Lab 11 | Lecture 11 topic |
+|-------------------|------------------|
+| Host hardening plan, seccomp, cgroups limits (`mem_limit`, `cpus`, `pids_limit`) | OS hardening |
+| `python:3.12-slim`, multi-stage build, no pip cache, setuid/setgid bits removed | Security of images: minimal image, multi-stage |
+| Non-root users (10001, 101, 70), code owned by root | Security of images: non-root process |
+| `read_only: true` + small `tmpfs` | Security of images: unmodifiable file system |
+| `cap_drop: ALL`,
