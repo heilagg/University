@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+APP_PW="$(cat /run/secrets/db_password)"
+
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v app_pw="$APP_PW" <<'EOSQL'
+CREATE ROLE lab11_app LOGIN PASSWORD :'app_pw'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+REVOKE ALL ON DATABASE lab11 FROM PUBLIC;
+GRANT CONNECT ON DATABASE lab11 TO lab11_app;
+
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO lab11_app;
+EOSQL
